@@ -6,23 +6,53 @@ kind  = "perpetual"
 
 [recipe]                  # the first training, as is
 num_envs       = 4000
-max_iterations = 1500
+max_iterations = 3000
 seed           = 3
 
 [params.forward_reward]
 label = "Follow the speed order"
 value = 3.99300699300699
 min   = 0.5
-max   = 5.0
+max   = 10.0
+
+[params.speed_reward]
+label = "Correr rápido (velocidade para frente)"
+value = 5.0
+min   = 0.0
+max   = 15.0
 
 [params.upright_reward]
-label = "Stay upright"
+label = "Postura: tronco no ângulo alvo"
 value = 1.11363636363636
 min   = 0.5
 max   = 5.0
+
+[params.lean_angle]
+label = "Inclinação alvo do tronco correndo (graus)"
+value = 12.0
+min   = 0.0
+max   = 35.0
 
 [params.step_reward]
 label = "Lift your feet"
 value = 3.0
 min   = 0.0
 max   = 6.0
+
+[params.double_support_reward]
+label = "Menos tempo com os dois pés no chão"
+value = 0.5
+min   = 0.0
+max   = 5.0
+
+[params.overstride_reward]
+label = "Não pisar muito à frente do corpo"
+value = 1.0
+min   = 0.0
+max   = 5.0
+
+[params.top_speed]
+label = "Velocidade máxima no treino (m/s)"
+value = 2.5
+min   = 1.2
+max   = 3.5

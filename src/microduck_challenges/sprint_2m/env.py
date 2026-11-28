@@ -26,7 +26,9 @@ gait/feet terms, curriculum-ramped action-rate smoothing), with:
 """
 
 import math
+import tomllib
 from copy import deepcopy
+from pathlib import Path
 
 NUM_STEPS_PER_ENV = 24
 
@@ -125,6 +127,19 @@ from mjlab_microduck.robot.microduck_constants import MICRODUCK_WALK_ROBOT_CFG
 from mjlab_microduck.tasks import mdp as microduck_mdp
 from mjlab_microduck.tasks.symmetry import PpoWithSymmetryCfg, SYMMETRY_CFG
 
+from . import rewards as sprint_rewards
+
+# AGRESSIVO: episódios curtos com um comando só, como uma largada da Arena: cada
+# episódio começa parado na pose STAND e corre com a mesma velocidade até o fim.
+# Mais largadas por treino = mais prática de arrancada.
+EPISODE_S = 10.0
+
+
+def _max_iterations() -> int:
+    """O max_iterations que o workshop grava em challenge.toml antes de cada treino."""
+    with open(Path(__file__).with_name("challenge.toml"), "rb") as f:
+        return int(tomllib.load(f)["recipe"]["max_iterations"])
+
 
 def heading_error(env: ManagerBasedRlEnv) -> torch.Tensor:
     """How far the trunk has turned from the heading heading_hold holds (rad, wrapped).
@@ -147,6 +162,11 @@ def make_env_cfg(
 
     # The knobs a novice tunes, from challenge.toml beside this file.
     knobs = challenge.params(__file__)
+    # AGRESSIVO: as etapas das curriculas acompanham a duração do treino.
+    _iters = _max_iterations()
+
+    def at(frac: float) -> int:
+        return int(frac * _iters) * NUM_STEPS_PER_ENV
 
     std_standing = {
         # Lower body — tighter to keep the robot in home pose when standing
@@ -258,7 +278,16 @@ def make_env_cfg(
     # level in steady gait while transient lean (push recovery, accel) stays
     # affordable.
     cfg.rewards["upright"].weight = knobs["upright_reward"]
-    cfg.rewards["upright"].params["std"] = math.sqrt(0.1)  # CORRIDA: era 0.05; permite inclinar para frente
+    # AGRESSIVO: "upright" deixa de exigir tronco a 0°. Premia uma inclinação para
+    # frente que cresce com o comando: 0° parado, `lean_angle` a partir de 1.2 m/s.
+    cfg.rewards["upright"].func = sprint_rewards.lean_upright
+    cfg.rewards["upright"].params = {
+        "lean_deg": knobs["lean_angle"],
+        "full_lean_speed": 1.2,
+        "std": math.sqrt(0.1),
+        "command_name": "twist",
+        "asset_cfg": SceneEntityCfg("robot"),
+    }
 
     # Foot-specific configurations. In mjlab 1.3.0 foot_swing_height is fully
     # sensor-driven (no asset_cfg); only foot_clearance/foot_slip still carry an
@@ -326,6 +355,30 @@ def make_env_cfg(
         func=microduck_mdp.heading_hold_reward,
         weight=1.0,
         params={"std": 0.4, "asset_cfg": SceneEntityCfg("robot")},
+    )
+
+    # AGRESSIVO: velocidade para frente, linear (paga mesmo longe do comando).
+    cfg.rewards["forward_speed"] = RewardTermCfg(
+        func=sprint_rewards.forward_speed,
+        weight=knobs["speed_reward"],
+        params={"command_name": "twist"},
+    )
+    # AGRESSIVO: correndo (comando > 0.6 m/s), menos tempo com os dois pés no chão...
+    cfg.rewards["double_support"] = RewardTermCfg(
+        func=sprint_rewards.double_support,
+        weight=knobs["double_support_reward"],
+        params={"sensor_name": feet_ground_cfg.name, "running_threshold": 0.6},
+    )
+    # ...e sem pisar muito à frente do tronco (mais de 5 cm) a cada passo.
+    cfg.rewards["overstride"] = RewardTermCfg(
+        func=sprint_rewards.overstride,
+        weight=knobs["overstride_reward"],
+        params={
+            "sensor_name": feet_ground_cfg.name,
+            "max_reach": 0.05,
+            "running_threshold": 0.6,
+            "asset_cfg": SceneEntityCfg("robot", site_names=tuple(site_names)),
+        },
     )
 
     # Action smoothness: stage-0 value; the action_rate_weight curriculum below
@@ -626,6 +679,7 @@ def make_env_cfg(
     command: UniformVelocityCommandCfg = deepcopy(cfg.commands["twist"])
     cfg.commands["twist"] = command
     command.rel_standing_envs = 0.02  # small but non-zero from the start, ramped up by curriculum
+    command.resampling_time_range = (EPISODE_S, EPISODE_S)  # AGRESSIVO: um comando por episódio
     command.rel_heading_envs = 0.0
     # The ranges are the Arena event's own (arena/events/sprint-2m.toml):
     # straight ahead, the event's sweep of commanded speeds, never sideways or
@@ -725,6 +779,7 @@ def make_env_cfg(
     # Terrain: the sprint's lane is flat.
     cfg.scene.terrain.terrain_type = "plane"
     cfg.scene.terrain.terrain_generator = None
+    cfg.episode_length_s = EPISODE_S  # AGRESSIVO: era 20 s
 
     # action_rate weight ramp: gentle smoothing while the gait bootstraps, then
     # tighten to -1.0 by iter 1500.
@@ -770,10 +825,11 @@ def make_env_cfg(
             "update_lin_vel_y": False,
             "update_ang_vel_z": False,
             "velocity_stages": [
+                # AGRESSIVO: etapas em fração do treino, até `top_speed` aos 60%.
                 {"step": 0, "lin_vel_range": 0.8, "ang_vel_range": 0.0},
-                {"step": 800 * NUM_STEPS_PER_ENV, "lin_vel_range": 1.2, "ang_vel_range": 0.0},
-                {"step": 1600 * NUM_STEPS_PER_ENV, "lin_vel_range": 1.8, "ang_vel_range": 0.0},
-                {"step": 2400 * NUM_STEPS_PER_ENV, "lin_vel_range": 2.5, "ang_vel_range": 0.0},
+                {"step": at(0.2), "lin_vel_range": 1.2, "ang_vel_range": 0.0},
+                {"step": at(0.4), "lin_vel_range": (1.2 + knobs["top_speed"]) / 2, "ang_vel_range": 0.0},
+                {"step": at(0.6), "lin_vel_range": knobs["top_speed"], "ang_vel_range": 0.0},
             ],
         },
     )
@@ -786,7 +842,7 @@ def make_env_cfg(
             "reward_name": "track_linear_velocity",
             "std_stages": [
                 {"step": 0, "std": 0.6},
-                {"step": 2000 * NUM_STEPS_PER_ENV, "std": 0.45},
+                {"step": at(0.6), "std": 0.45},
             ],
         },
     )

@@ -1,0 +1,94 @@
+"""The sprint's own reward terms: an aggressive running recipe.
+
+Each term returns a value whose weight is the knob that sets it (challenge.toml): the
+penalties return negative values, so every knob stays a positive number in the workshop.
+
+- forward_speed: metres per second along the heading, up to the command. Linear, so it
+  still pays to go faster when the duck is far below the command (track_linear_velocity's
+  Gaussian gives almost nothing there).
+- lean_upright: replaces `upright`. Rewards a forward trunk pitch that grows with the
+  command (0 deg standing, `lean_deg` at `full_lean_speed` and above) and no roll.
+- double_support: -1 on every step both feet are on the ground while running.
+- overstride: at each touchdown while running, how far the foot lands ahead of the trunk
+  beyond `max_reach`, in units of `max_reach`.
+"""
+
+import math
+
+import torch
+from mjlab.envs import ManagerBasedRlEnv
+from mjlab.managers.scene_entity_config import SceneEntityCfg
+
+
+def _heading(quat: torch.Tensor) -> torch.Tensor:
+    """Unit (x, y) of the trunk's yaw, from a (N, 4) [w, x, y, z] quaternion."""
+    w, x, y, z = quat.unbind(-1)
+    yaw = torch.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+    return torch.stack((torch.cos(yaw), torch.sin(yaw)), dim=-1)
+
+
+def _forward_command(env: ManagerBasedRlEnv, command_name: str) -> torch.Tensor:
+    return env.command_manager.get_command(command_name)[:, 0]
+
+
+def forward_speed(
+    env: ManagerBasedRlEnv,
+    command_name: str = "twist",
+    command_threshold: float = 0.01,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+) -> torch.Tensor:
+    asset = env.scene[asset_cfg.name]
+    v_fwd = (asset.data.root_link_lin_vel_w[:, :2] * _heading(asset.data.root_link_quat_w)).sum(-1)
+    vx_cmd = _forward_command(env, command_name)
+    reward = torch.minimum(v_fwd.clamp(min=0.0), vx_cmd.clamp(min=0.0))
+    return reward * (vx_cmd > command_threshold).float()
+
+
+def lean_upright(
+    env: ManagerBasedRlEnv,
+    lean_deg: float = 12.0,
+    full_lean_speed: float = 1.2,
+    std: float = math.sqrt(0.1),
+    command_name: str = "twist",
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+) -> torch.Tensor:
+    asset = env.scene[asset_cfg.name]
+    g = asset.data.projected_gravity_b  # world down in the trunk frame
+    pitch = torch.atan2(g[:, 0], -g[:, 2])  # + = trunk leaning forward (nose down)
+    roll = torch.atan2(g[:, 1], -g[:, 2])
+    share = (_forward_command(env, command_name) / full_lean_speed).clamp(0.0, 1.0)
+    target = math.radians(lean_deg) * share
+    return torch.exp(-((pitch - target) ** 2 + roll**2) / std**2)
+
+
+def double_support(
+    env: ManagerBasedRlEnv,
+    sensor_name: str,
+    command_name: str = "twist",
+    running_threshold: float = 0.6,
+) -> torch.Tensor:
+    found = env.scene.sensors[sensor_name].data.found
+    if found.dim() > 2:
+        found = found.sum(dim=-1)
+    both = (found[:, :2] > 0).all(dim=1).float()
+    running = (_forward_command(env, command_name) > running_threshold).float()
+    return -both * running
+
+
+def overstride(
+    env: ManagerBasedRlEnv,
+    sensor_name: str,
+    max_reach: float = 0.05,
+    command_name: str = "twist",
+    running_threshold: float = 0.6,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot", site_names=("left_foot", "right_foot")),
+) -> torch.Tensor:
+    asset = env.scene[asset_cfg.name]
+    sensor = env.scene.sensors[sensor_name]
+    touchdown = sensor.compute_first_contact(env.step_dt)[:, :2].float()  # (N, 2) left, right
+    feet = asset.data.site_pos_w[:, asset_cfg.site_ids, :2]  # (N, 2, 2) left, right
+    trunk = asset.data.root_com_pos_w[:, None, :2]
+    reach = ((feet - trunk) * _heading(asset.data.root_link_quat_w)[:, None, :]).sum(-1)
+    excess = (reach - max_reach).clamp(min=0.0) / max_reach
+    running = (_forward_command(env, command_name) > running_threshold).float()
+    return -(excess * touchdown).sum(dim=1) * running

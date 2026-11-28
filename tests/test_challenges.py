@@ -24,8 +24,13 @@ from mjlab_microduck.tasks import mdp as microduck_mdp
 CHALLENGES = {
     "sprint_2m": {
         "forward_reward": ("track_linear_velocity", 3.7),
+        "speed_reward": ("forward_speed", 6.3),
         "upright_reward": ("upright", 1.3),
+        "lean_angle": (None, 20.0),
         "step_reward": ("air_time", 4.1),
+        "double_support_reward": ("double_support", 1.7),
+        "overstride_reward": ("overstride", 2.3),
+        "top_speed": (None, 3.0),
     },
     "got_a_talent": {
         "head_reward": ("head_pose_tracking", 1.3),
