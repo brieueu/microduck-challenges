@@ -739,10 +739,13 @@ def make_env_cfg(
     # std=0.5 with per-joint Gaussian (see head_pose_tracking in mdp.py). Final
     # reward is the mean over 4 joints, so partial tracking is partial reward
     # (no all-or-nothing).
+    # AGRESSIVO 2: correndo, a cabeça segue o comando só na fração `head_running`
+    # (0 = livre para inclinar). Andando e parado, igual a antes.
     cfg.rewards["head_pose_tracking"] = RewardTermCfg(
-        func=microduck_mdp.head_pose_tracking,
+        func=sprint_rewards.head_tracking_gated,
         weight=2.0,
-        params={"command_name": "head_pose", "std": 0.5},
+        params={"command_name": "head_pose", "std": 0.5,
+                "running_scale": knobs["head_running"], "running_threshold": 0.6},
     )
     # body_pose: infra kept intact but DISABLED (weight 0) — the obs slot and
     # command stay alive for envs that raise the weight (standup).
@@ -771,9 +774,10 @@ def make_env_cfg(
     # to cancel gravity sag), so price only that: L1 on a 1 s EMA of the error.
     # At the optimum this costs a walking policy nothing.
     cfg.rewards["head_pose_bias"] = RewardTermCfg(
-        func=microduck_mdp.head_pose_bias_penalty,
+        func=sprint_rewards.head_bias_gated,  # AGRESSIVO 2: idem
         weight=0.0,  # ramped by the head_pose_bias_weight curriculum below
-        params={"command_name": "head_pose", "tau_s": 1.0},
+        params={"command_name": "head_pose", "tau_s": 1.0,
+                "running_scale": knobs["head_running"], "running_threshold": 0.6},
     )
 
     # Terrain: the sprint's lane is flat.
@@ -966,7 +970,7 @@ RL_CFG = RslRlOnPolicyRunnerCfg(
     wandb_project="mjlab_microduck",
     experiment_name="sprint_2m",  # logs/rsl_rl/sprint_2m/
     run_name="sprint_2m",
-    save_interval=250,
+    save_interval=125,  # AGRESSIVO 2: era 250; mais checkpoints para escolher o melhor
     num_steps_per_env=24,
     max_iterations=50_000,
 )

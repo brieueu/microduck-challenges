@@ -11,6 +11,10 @@ penalties return negative values, so every knob stays a positive number in the w
 - double_support: -1 on every step both feet are on the ground while running.
 - overstride: at each touchdown while running, how far the foot lands ahead of the trunk
   beyond `max_reach`, in units of `max_reach`.
+- head_tracking_gated / head_bias_gated: the head-pose terms of mjlab_microduck, scaled by
+  `running_scale` while running (command above `running_threshold`): 0 frees the head to
+  pitch wherever helps the run, 1 keeps it on the command as before. Walking and standing
+  are unchanged.
 """
 
 import math
@@ -18,6 +22,7 @@ import math
 import torch
 from mjlab.envs import ManagerBasedRlEnv
 from mjlab.managers.scene_entity_config import SceneEntityCfg
+from mjlab_microduck.tasks import mdp as microduck_mdp
 
 
 def _heading(quat: torch.Tensor) -> torch.Tensor:
@@ -92,3 +97,32 @@ def overstride(
     excess = (reach - max_reach).clamp(min=0.0) / max_reach
     running = (_forward_command(env, command_name) > running_threshold).float()
     return -(excess * touchdown).sum(dim=1) * running
+
+
+def _running_gate(env: ManagerBasedRlEnv, running_scale: float, running_threshold: float,
+                  twist_name: str = "twist") -> torch.Tensor:
+    running = _forward_command(env, twist_name) > running_threshold
+    return torch.where(running, torch.full_like(running, running_scale, dtype=torch.float32),
+                       torch.ones_like(running, dtype=torch.float32))
+
+
+def head_tracking_gated(
+    env: ManagerBasedRlEnv,
+    command_name: str = "head_pose",
+    std: float = 0.5,
+    running_scale: float = 1.0,
+    running_threshold: float = 0.6,
+) -> torch.Tensor:
+    reward = microduck_mdp.head_pose_tracking(env, command_name=command_name, std=std)
+    return reward * _running_gate(env, running_scale, running_threshold)
+
+
+def head_bias_gated(
+    env: ManagerBasedRlEnv,
+    command_name: str = "head_pose",
+    tau_s: float = 1.0,
+    running_scale: float = 1.0,
+    running_threshold: float = 0.6,
+) -> torch.Tensor:
+    penalty = microduck_mdp.head_pose_bias_penalty(env, command_name=command_name, tau_s=tau_s)
+    return penalty * _running_gate(env, running_scale, running_threshold)

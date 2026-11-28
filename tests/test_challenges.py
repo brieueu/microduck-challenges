@@ -31,6 +31,7 @@ CHALLENGES = {
         "double_support_reward": ("double_support", 1.7),
         "overstride_reward": ("overstride", 2.3),
         "top_speed": (None, 3.0),
+        "head_running": (None, 0.5),
     },
     "got_a_talent": {
         "head_reward": ("head_pose_tracking", 1.3),

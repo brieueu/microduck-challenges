@@ -11,37 +11,37 @@ seed           = 3
 
 [params.forward_reward]
 label = "Follow the speed order"
-value = 3.99300699300699
-min   = 0.5
+value = 2.0
+min   = 0.0
 max   = 10.0
 
 [params.speed_reward]
 label = "Correr rápido (velocidade para frente)"
-value = 7.02797202797203
+value = 6.0
 min   = 0.0
 max   = 15.0
 
 [params.upright_reward]
 label = "Postura: tronco no ângulo alvo"
-value = 1.97902097902098
+value = 1.0
 min   = 0.5
 max   = 5.0
 
 [params.lean_angle]
 label = "Inclinação alvo do tronco correndo (graus)"
-value = 18.9685314685315
+value = 15.0
 min   = 0.0
 max   = 35.0
 
 [params.step_reward]
 label = "Lift your feet"
-value = 3.0
+value = 1.5
 min   = 0.0
 max   = 6.0
 
 [params.double_support_reward]
 label = "Menos tempo com os dois pés no chão"
-value = 0.384615384615385
+value = 1.0
 min   = 0.0
 max   = 5.0
 
@@ -53,6 +53,12 @@ max   = 5.0
 
 [params.top_speed]
 label = "Velocidade máxima no treino (m/s)"
-value = 2.5
+value = 2.2
 min   = 1.2
-max   = 3.5
+max   = 4.0
+
+[params.head_running]
+label = "Cabeça correndo: 0 = livre para inclinar, 1 = presa ao comando"
+value = 0.0
+min   = 0.0
+max   = 1.0
