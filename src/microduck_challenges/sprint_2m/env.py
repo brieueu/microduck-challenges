@@ -228,7 +228,15 @@ def make_env_cfg(
     # Pose reward configuration
     cfg.rewards["pose"].params["std_standing"] = std_standing  # tight when command=0
     cfg.rewards["pose"].params["std_walking"] = std_walking
-    cfg.rewards["pose"].params["std_running"] = std_walking
+    # CORRIDA: acima de 0.6 m/s de comando, a postura das pernas pode variar mais.
+    cfg.rewards["pose"].params["std_running"] = {
+        r".*hip_yaw.*": 0.3,
+        r".*hip_roll.*": 0.08,
+        r".*hip_pitch.*": 0.7,
+        r".*knee.*": 0.7,
+        r".*ankle.*": 0.4,
+    }
+    cfg.rewards["pose"].params["running_threshold"] = 0.6
     # Pose reward operates on LEG joints only. Head/neck are command-driven
     # (head_pose_tracking) — if they were in this reward too, it would pull
     # them to HOME while head_pose_tracking pulls them to the command, and the
@@ -250,7 +258,7 @@ def make_env_cfg(
     # level in steady gait while transient lean (push recovery, accel) stays
     # affordable.
     cfg.rewards["upright"].weight = knobs["upright_reward"]
-    cfg.rewards["upright"].params["std"] = math.sqrt(0.05)
+    cfg.rewards["upright"].params["std"] = math.sqrt(0.1)  # CORRIDA: era 0.05; permite inclinar para frente
 
     # Foot-specific configurations. In mjlab 1.3.0 foot_swing_height is fully
     # sensor-driven (no asset_cfg); only foot_clearance/foot_slip still carry an
@@ -283,9 +291,19 @@ def make_env_cfg(
     # taught by the standing_envs curriculum (→25% standing envs by ~iter 2000),
     # not by an explicit stillness/no-stepping term.
     cfg.rewards["air_time"].weight = knobs["step_reward"]
-    cfg.rewards["air_time"].params["command_threshold"] = 0.01
-    cfg.rewards["air_time"].params["threshold_min"] = 0.125
-    cfg.rewards["air_time"].params["threshold_max"] = 0.300
+    # CORRIDA: janela de tempo no ar separada para andar (125-300 ms) e correr
+    # (50-200 ms, acima de 0.6 m/s de comando), para permitir uma cadência rápida.
+    cfg.rewards["air_time"].func = microduck_mdp.air_time_adaptive
+    cfg.rewards["air_time"].params = {
+        "sensor_name": feet_ground_cfg.name,
+        "command_name": "twist",
+        "command_threshold": 0.01,
+        "running_threshold": 0.6,
+        "walk_threshold_min": 0.125,
+        "walk_threshold_max": 0.300,
+        "run_threshold_min": 0.05,
+        "run_threshold_max": 0.20,
+    }
 
     cfg.rewards["body_ang_vel"].weight = -0.05
     cfg.rewards["angular_momentum"].weight = -0.02
@@ -718,9 +736,10 @@ def make_env_cfg(
                 {"step": 0, "weight": -0.1},
                 {"step": 500 * NUM_STEPS_PER_ENV, "weight": -0.2},
                 {"step": 750 * NUM_STEPS_PER_ENV, "weight": -0.4},
-                {"step": 1000 * NUM_STEPS_PER_ENV, "weight": -0.6},
-                {"step": 1250 * NUM_STEPS_PER_ENV, "weight": -0.8},
-                {"step": 1500 * NUM_STEPS_PER_ENV, "weight": -1.0},
+                # CORRIDA: para em -0.4 (era -0.6, -0.8, -1.0) para não travar passos rápidos
+                {"step": 1000 * NUM_STEPS_PER_ENV, "weight": -0.4},
+                {"step": 1250 * NUM_STEPS_PER_ENV, "weight": -0.4},
+                {"step": 1500 * NUM_STEPS_PER_ENV, "weight": -0.4},
             ],
         },
     )
@@ -741,7 +760,38 @@ def make_env_cfg(
         },
     )
 
-    # NOTE: no velocity-command-range curriculum — ranges are fixed (see the
+    # CORRIDA: a faixa de velocidade abre aos poucos, de 0.8 até 2.5 m/s (só para
+    # frente, nunca de lado nem girando). A config acima continua (0.20, 1.20).
+    cfg.curriculum["command_vx"] = CurriculumTermCfg(
+        func=microduck_mdp.velocity_command_ranges_curriculum,
+        params={
+            "command_name": "twist",
+            "forward_only": True,
+            "update_lin_vel_y": False,
+            "update_ang_vel_z": False,
+            "velocity_stages": [
+                {"step": 0, "lin_vel_range": 0.8, "ang_vel_range": 0.0},
+                {"step": 800 * NUM_STEPS_PER_ENV, "lin_vel_range": 1.2, "ang_vel_range": 0.0},
+                {"step": 1600 * NUM_STEPS_PER_ENV, "lin_vel_range": 1.8, "ang_vel_range": 0.0},
+                {"step": 2400 * NUM_STEPS_PER_ENV, "lin_vel_range": 2.5, "ang_vel_range": 0.0},
+            ],
+        },
+    )
+
+    # CORRIDA: recompensa de velocidade mais tolerante (std 0.6 -> 0.45; era 0.32
+    # fixo), para haver sinal mesmo quando o pato está longe do comando.
+    cfg.curriculum["track_vx_std"] = CurriculumTermCfg(
+        func=microduck_mdp.velocity_tracking_std_curriculum,
+        params={
+            "reward_name": "track_linear_velocity",
+            "std_stages": [
+                {"step": 0, "std": 0.6},
+                {"step": 2000 * NUM_STEPS_PER_ENV, "std": 0.45},
+            ],
+        },
+    )
+
+    # NOTE (original): no velocity-command-range curriculum — ranges are fixed (see the
     # command section above). Same for head_pose: no range curriculum — the
     # head stays at its small initial range for the whole run (see the
     # head_pose command section above).
