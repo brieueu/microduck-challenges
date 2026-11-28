@@ -26,6 +26,7 @@ gait/feet terms, curriculum-ramped action-rate smoothing), with:
 """
 
 import math
+import os
 import tomllib
 from copy import deepcopy
 from pathlib import Path
@@ -164,6 +165,7 @@ def make_env_cfg(
     knobs = challenge.params(__file__)
     # AGRESSIVO: as etapas das curriculas acompanham a duração do treino.
     _iters = _max_iterations()
+    _WARM = os.environ.get("MICRODUCK_WARM_START", "") not in ("", "0")
 
     def at(frac: float) -> int:
         return int(frac * _iters) * NUM_STEPS_PER_ENV
@@ -854,6 +856,10 @@ def make_env_cfg(
                 {"step": at(0.2), "lin_vel_range": 1.2, "ang_vel_range": 0.0},
                 {"step": at(0.4), "lin_vel_range": (1.2 + knobs["top_speed"]) / 2, "ang_vel_range": 0.0},
                 {"step": at(0.6), "lin_vel_range": knobs["top_speed"], "ang_vel_range": 0.0},
+            ] if not _WARM else [
+                # Partindo de uma política que já corre (MICRODUCK_WARM_START=1): a faixa
+                # inteira desde o início, para não ensiná-la a ir devagar primeiro.
+                {"step": 0, "lin_vel_range": knobs["top_speed"], "ang_vel_range": 0.0},
             ],
         },
     )
