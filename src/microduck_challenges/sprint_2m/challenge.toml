@@ -11,19 +11,19 @@ seed           = 3
 
 [params.forward_reward]
 label = "Follow the speed order"
-value = 3.07692307692308
+value = 3.04195804195804
 min   = 0.0
 max   = 10.0
 
 [params.speed_reward]
 label = "Correr rápido (velocidade para frente)"
-value = 9.02097902097902
+value = 5.50699300699301
 min   = 0.0
 max   = 15.0
 
 [params.upright_reward]
 label = "Postura: tronco no ângulo alvo"
-value = 1.0
+value = 1.39685314685315
 min   = 0.5
 max   = 5.0
 
@@ -41,13 +41,13 @@ max   = 6.0
 
 [params.double_support_reward]
 label = "Menos tempo com os dois pés no chão"
-value = 1.0
+value = 2.02797202797203
 min   = 0.0
 max   = 5.0
 
 [params.overstride_reward]
 label = "Não pisar muito à frente do corpo"
-value = 1.0
+value = 0.524475524475524
 min   = 0.0
 max   = 5.0
 
@@ -65,7 +65,7 @@ max   = 1.0
 
 [params.neck_reward]
 label = "Pescoço para frente correndo"
-value = 2.0
+value = 2.53846153846154
 min   = 0.0
 max   = 6.0
 
@@ -89,18 +89,18 @@ max   = 12.0
 
 [params.warm_start]
 label = "Partir da rede do quicksilver-v5 (0 = do zero, 1 = sim)"
-value = 0.835664335664336
+value = 0.251748251748252
 min   = 0.0
 max   = 1.0
 
 [params.distill_coef]
 label = "Destilação: imitar a rede do líder (0 = desligado)"
-value = 0.0
+value = 0.996503496503497
 min   = 0.0
 max   = 5.0
 
 [params.distill_end]
 label = "Destilação no fim do treino (cai aos poucos de 20% a 70% do treino)"
-value = 0.0
+value = 0.979020979020979
 min   = 0.0
 max   = 5.0
