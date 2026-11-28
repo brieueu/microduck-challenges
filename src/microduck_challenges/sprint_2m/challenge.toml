@@ -5,7 +5,7 @@ task  = "Mjlab-Sprint2m-MicroDuck"
 kind  = "perpetual"
 
 [recipe]                  # the first training, as is
-num_envs       = 4000
+num_envs       = 3000
 max_iterations = 1500
 seed           = 3
 
