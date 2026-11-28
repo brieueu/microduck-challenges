@@ -17,7 +17,7 @@ max   = 5.0
 
 [params.upright_reward]
 label = "Stay upright"
-value = 1.31818181818182
+value = 1.11363636363636
 min   = 0.5
 max   = 5.0
 
