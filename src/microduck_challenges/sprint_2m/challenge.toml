@@ -98,3 +98,9 @@ label = "Destilação: imitar a rede do líder (0 = desligado)"
 value = 1.0
 min   = 0.0
 max   = 5.0
+
+[params.distill_end]
+label = "Destilação no fim do treino (cai aos poucos de 20% a 70% do treino)"
+value = 0.1
+min   = 0.0
+max   = 5.0

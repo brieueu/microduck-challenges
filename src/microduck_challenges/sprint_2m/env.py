@@ -1025,10 +1025,19 @@ if _DISTILL > 0.0:
     from mjlab_microduck.tasks.distill import PpoWithExpertBcCfg
 
     _TEACHER = str(Path(__file__).resolve().parents[3] / "logs/rsl_rl/sprint_2m/warm-start/quicksilver_v5_network.pt")
+    # Redução gradual: `distill_coef` até 20% do treino, cai em linha reta até `distill_end`
+    # aos 70%, e fica assim até o fim (ver distill_schedule.py).
+    _CHALLENGE = challenge.params(__file__)
+    _ITERS = _max_iterations()
     _old = RL_CFG.algorithm
     RL_CFG.algorithm = PpoWithExpertBcCfg(
         **{f.name: getattr(_old, f.name) for f in _fields(_old) if f.name != "class_name"},
+        class_name="microduck_challenges.sprint_2m.distill_schedule.PpoWithExpertBcDecay",
         bc_cfg={
+            "anchor_coef_start": _DISTILL,
+            "anchor_coef_end": float(_CHALLENGE.get("distill_end", _DISTILL)),
+            "decay_from": int(0.2 * _ITERS),
+            "decay_to": int(0.7 * _ITERS),
             "wandb_run_path": None, "checkpoint_name": None, "checkpoint_path": _TEACHER,
             "coef": 0.0, "gate_tilt_deg": 80.0,  # quedas: sem professor
             "anchor_wandb_run_path": None, "anchor_checkpoint_name": None, "anchor_checkpoint_path": _TEACHER,
