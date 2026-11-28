@@ -17,19 +17,19 @@ max   = 10.0
 
 [params.speed_reward]
 label = "Correr rápido (velocidade para frente)"
-value = 5.0
+value = 7.02797202797203
 min   = 0.0
 max   = 15.0
 
 [params.upright_reward]
 label = "Postura: tronco no ângulo alvo"
-value = 1.11363636363636
+value = 1.97902097902098
 min   = 0.5
 max   = 5.0
 
 [params.lean_angle]
 label = "Inclinação alvo do tronco correndo (graus)"
-value = 12.0
+value = 18.9685314685315
 min   = 0.0
 max   = 35.0
 
@@ -41,7 +41,7 @@ max   = 6.0
 
 [params.double_support_reward]
 label = "Menos tempo com os dois pés no chão"
-value = 0.5
+value = 0.384615384615385
 min   = 0.0
 max   = 5.0
 
