@@ -11,13 +11,13 @@ seed           = 3
 
 [params.forward_reward]
 label = "Follow the speed order"
-value = 2.0
+value = 3.07692307692308
 min   = 0.0
 max   = 10.0
 
 [params.speed_reward]
 label = "Correr rápido (velocidade para frente)"
-value = 6.0
+value = 9.02097902097902
 min   = 0.0
 max   = 15.0
 
@@ -89,18 +89,18 @@ max   = 12.0
 
 [params.warm_start]
 label = "Partir da rede do quicksilver-v5 (0 = do zero, 1 = sim)"
-value = 1.0
+value = 0.835664335664336
 min   = 0.0
 max   = 1.0
 
 [params.distill_coef]
 label = "Destilação: imitar a rede do líder (0 = desligado)"
-value = 1.0
+value = 0.0
 min   = 0.0
 max   = 5.0
 
 [params.distill_end]
 label = "Destilação no fim do treino (cai aos poucos de 20% a 70% do treino)"
-value = 0.1
+value = 0.0
 min   = 0.0
 max   = 5.0
