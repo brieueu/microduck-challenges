@@ -6,7 +6,7 @@ kind  = "perpetual"
 
 [recipe]                  # the first training, as is
 num_envs       = 4000
-max_iterations = 3000
+max_iterations = 1500
 seed           = 3
 
 [params.forward_reward]
@@ -86,3 +86,9 @@ label = "Arrancada (velocidade no primeiro segundo)"
 value = 4.0
 min   = 0.0
 max   = 12.0
+
+[params.warm_start]
+label = "Partir da rede do quicksilver-v5 (0 = do zero, 1 = sim)"
+value = 1.0
+min   = 0.0
+max   = 1.0

@@ -36,6 +36,7 @@ CHALLENGES = {
         "neck_angle": (None, 50.0),
         "stride_reward": ("stride_length", 2.9),
         "launch_reward": ("launch_speed", 3.3),
+        "warm_start": (None, 1.0),
     },
     "got_a_talent": {
         "head_reward": ("head_pose_tracking", 1.3),

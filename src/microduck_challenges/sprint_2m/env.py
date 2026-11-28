@@ -1000,3 +1000,14 @@ RL_CFG = RslRlOnPolicyRunnerCfg(
     num_steps_per_env=24,
     max_iterations=50_000,
 )
+
+
+# PARTIR DA REDE DO QUICKSILVER-V5: com o controle "warm_start" ligado no workshop, o treino
+# começa da rede do HlibPlakhtii/quicksilver-v5 (Apache-2.0; ela vem do modelo do jrubiosainz),
+# guardada em logs/rsl_rl/sprint_2m/warm-start/, em vez de começar do zero. As etapas das
+# curriculas recomeçam do zero (MICRODUCK_WARM_START) e a faixa de velocidade já começa cheia.
+if challenge.params(__file__).get("warm_start", 0.0) >= 0.5:
+    RL_CFG.resume = True
+    RL_CFG.load_run = "warm-start"
+    RL_CFG.load_checkpoint = "quicksilver_v5_network.pt"
+    os.environ.setdefault("MICRODUCK_WARM_START", "1")
