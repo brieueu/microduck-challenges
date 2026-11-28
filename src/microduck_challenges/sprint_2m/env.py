@@ -1011,3 +1011,29 @@ if challenge.params(__file__).get("warm_start", 0.0) >= 0.5:
     RL_CFG.load_run = "warm-start"
     RL_CFG.load_checkpoint = "quicksilver_v5_network.pt"
     os.environ.setdefault("MICRODUCK_WARM_START", "1")
+
+
+# DESTILAÇÃO: com "distill_coef" > 0, depois de cada atualização do PPO o treino faz uma passada
+# de clonagem de comportamento (DAgger, mjlab_microduck.tasks.distill): nas observações que o
+# PRÓPRIO aluno coletou, a ação dele é puxada para a da rede do quicksilver-v5 (professor
+# congelado), com peso `distill_coef`. Só em quadros com o tronco a menos de 60° da vertical;
+# quedas ficam com o PPO. Com warm_start ligado, mantém o aluno perto do professor enquanto as
+# recompensas daqui puxam; desligado, ensina do zero a correr como ele.
+_DISTILL = float(challenge.params(__file__).get("distill_coef", 0.0))
+if _DISTILL > 0.0:
+    from dataclasses import fields as _fields
+    from mjlab_microduck.tasks.distill import PpoWithExpertBcCfg
+
+    _TEACHER = str(Path(__file__).resolve().parents[3] / "logs/rsl_rl/sprint_2m/warm-start/quicksilver_v5_network.pt")
+    _old = RL_CFG.algorithm
+    RL_CFG.algorithm = PpoWithExpertBcCfg(
+        **{f.name: getattr(_old, f.name) for f in _fields(_old) if f.name != "class_name"},
+        bc_cfg={
+            "wandb_run_path": None, "checkpoint_name": None, "checkpoint_path": _TEACHER,
+            "coef": 0.0, "gate_tilt_deg": 80.0,  # quedas: sem professor
+            "anchor_wandb_run_path": None, "anchor_checkpoint_name": None, "anchor_checkpoint_path": _TEACHER,
+            "anchor_coef": _DISTILL, "anchor_tilt_deg": 60.0,
+            "learning_rate": 3e-4, "epochs": 5, "mini_batches": 4, "min_mini_batch": 512, "min_samples": 64,
+            "gravity_slice": (3, 6), "twist_slice": (48, 51),
+        },
+    )

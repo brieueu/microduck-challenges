@@ -92,3 +92,9 @@ label = "Partir da rede do quicksilver-v5 (0 = do zero, 1 = sim)"
 value = 1.0
 min   = 0.0
 max   = 1.0
+
+[params.distill_coef]
+label = "Destilação: imitar a rede do líder (0 = desligado)"
+value = 1.0
+min   = 0.0
+max   = 5.0
