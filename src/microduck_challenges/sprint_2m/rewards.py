@@ -126,3 +126,69 @@ def head_bias_gated(
 ) -> torch.Tensor:
     penalty = microduck_mdp.head_pose_bias_penalty(env, command_name=command_name, tau_s=tau_s)
     return penalty * _running_gate(env, running_scale, running_threshold)
+
+
+# --- Arrancada e passada longa (a partir da análise do quicksilver-v5) -------------------------
+# O líder corre com o tronco a ~5-14° (como o nosso), mas com o pescoço jogado ~80° para frente,
+# passos de ~30 cm (o dobro dos nossos, na mesma cadência) e já sai a ~1,6 m/s quando o relógio
+# começa. Os termos abaixo pedem isso ao PPO; nenhum deles diz exatamente como fazer.
+
+
+def neck_forward(
+    env: ManagerBasedRlEnv,
+    angle_deg: float = 70.0,
+    std: float = 0.35,
+    running_threshold: float = 0.6,
+    command_name: str = "twist",
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot", joint_names=("neck_pitch",)),
+) -> torch.Tensor:
+    """Correndo, o pescoço a `angle_deg` à frente/abaixo da pose STAND (neck_pitch negativo leva
+    o bico para frente e para baixo). Vale desde o primeiro passo: o comando é um só por episódio."""
+    asset = env.scene[asset_cfg.name]
+    ids = asset_cfg.joint_ids
+    rel = (asset.data.joint_pos[:, ids] - asset.data.default_joint_pos[:, ids]).squeeze(-1)
+    target = -math.radians(angle_deg)
+    running = (_forward_command(env, command_name) > running_threshold).float()
+    return torch.exp(-((rel - target) ** 2) / std**2) * running
+
+
+def stride_length(
+    env: ManagerBasedRlEnv,
+    sensor_name: str,
+    unit_m: float = 0.1,
+    cap_m: float = 0.45,
+    running_threshold: float = 0.6,
+    command_name: str = "twist",
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+) -> torch.Tensor:
+    """A cada pisada, quanto o tronco avançou desde a pisada anterior (em unidades de `unit_m`,
+    até `cap_m`). Na mesma cadência, passo mais longo = mais rápido: premia saltar, não picar."""
+    asset = env.scene[asset_cfg.name]
+    pos = asset.data.root_link_pos_w[:, :2]
+    if not hasattr(env, "_stride_last") or env._stride_last.shape[0] != env.num_envs:
+        env._stride_last = pos.clone()
+    just_reset = (env.episode_length_buf <= 1).unsqueeze(-1)
+    env._stride_last = torch.where(just_reset, pos, env._stride_last)
+    touchdown = env.scene.sensors[sensor_name].compute_first_contact(env.step_dt)[:, :2].any(dim=1)
+    advance = ((pos - env._stride_last) * _heading(asset.data.root_link_quat_w)).sum(-1)
+    reward = advance.clamp(0.0, cap_m) / unit_m * touchdown.float()
+    env._stride_last = torch.where(touchdown.unsqueeze(-1), pos, env._stride_last)
+    running = (_forward_command(env, command_name) > running_threshold).float()
+    return reward * running
+
+
+def launch_speed(
+    env: ManagerBasedRlEnv,
+    launch_s: float = 1.0,
+    cap: float = 3.0,
+    running_threshold: float = 0.6,
+    command_name: str = "twist",
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+) -> torch.Tensor:
+    """Velocidade para frente (até `cap`, sem limite do comando) só no primeiro `launch_s` de cada
+    episódio, que sempre começa parado na pose STAND: paga a arrancada."""
+    asset = env.scene[asset_cfg.name]
+    v_fwd = (asset.data.root_link_lin_vel_w[:, :2] * _heading(asset.data.root_link_quat_w)).sum(-1)
+    early = (env.episode_length_buf.float() * env.step_dt < launch_s).float()
+    running = (_forward_command(env, command_name) > running_threshold).float()
+    return v_fwd.clamp(0.0, cap) * early * running

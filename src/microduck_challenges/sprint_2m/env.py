@@ -381,6 +381,26 @@ def make_env_cfg(
         },
     )
 
+    # AGRESSIVO 3 (a partir do quicksilver-v5): pescoço para frente correndo, passadas
+    # longas e uma arrancada forte no primeiro segundo de cada episódio.
+    cfg.rewards["neck_forward"] = RewardTermCfg(
+        func=sprint_rewards.neck_forward,
+        weight=knobs["neck_reward"],
+        params={"angle_deg": knobs["neck_angle"], "std": 0.35, "running_threshold": 0.6,
+                "asset_cfg": SceneEntityCfg("robot", joint_names=("neck_pitch",))},
+    )
+    cfg.rewards["stride_length"] = RewardTermCfg(
+        func=sprint_rewards.stride_length,
+        weight=knobs["stride_reward"],
+        params={"sensor_name": feet_ground_cfg.name, "unit_m": 0.1, "cap_m": 0.45,
+                "running_threshold": 0.6},
+    )
+    cfg.rewards["launch_speed"] = RewardTermCfg(
+        func=sprint_rewards.launch_speed,
+        weight=knobs["launch_reward"],
+        params={"launch_s": 1.0, "cap": 3.0, "running_threshold": 0.6},
+    )
+
     # Action smoothness: stage-0 value; the action_rate_weight curriculum below
     # ramps it -0.1 → -1.0 by iter 1500.
     cfg.rewards["action_rate_l2"].weight = -0.1

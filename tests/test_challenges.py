@@ -32,6 +32,10 @@ CHALLENGES = {
         "overstride_reward": ("overstride", 2.3),
         "top_speed": (None, 3.0),
         "head_running": (None, 0.5),
+        "neck_reward": ("neck_forward", 1.7),
+        "neck_angle": (None, 50.0),
+        "stride_reward": ("stride_length", 2.9),
+        "launch_reward": ("launch_speed", 3.3),
     },
     "got_a_talent": {
         "head_reward": ("head_pose_tracking", 1.3),
